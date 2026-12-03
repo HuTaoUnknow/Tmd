@@ -104,7 +104,7 @@ void DocumentSidebar::setDocuments(const QList<MarkdownNode *> &nodes, const QSt
         auto *group = new QTreeWidgetItem(m_tree); group->setText(0, QStringLiteral("外部文档"));
         group->setData(0, DocumentTreeBuilder::ExternalGroupRole, true);
         group->setData(0, Qt::UserRole + 2, "@external-documents");
-        group->setFlags(Qt::ItemIsEnabled); group->setExpanded(true);
+        group->setFlags(Qt::ItemIsEnabled);
         for (const auto *node : external) {
             const auto path = node->filePath();
             auto *item = new QTreeWidgetItem(group);
@@ -318,5 +318,16 @@ bool DocumentSidebar::eventFilter(QObject *object, QEvent *event) {
     return QWidget::eventFilter(object, event);
 }
 void DocumentSidebar::filter() {
-    DocumentTreeBuilder::filter(m_tree, m_search->text().trimmed(), true);
+    const QString query = m_search->text().trimmed();
+    DocumentTreeBuilder::filter(m_tree, query, true);
+    auto *tree = static_cast<DocumentFileTree *>(m_tree);
+    if (query.isEmpty()) { tree->restoreDirectoryStates(); return; }
+    const QSignalBlocker blocker(m_tree);
+    QTreeWidgetItemIterator items(m_tree);
+    while (*items) {
+        if (!(*items)->isHidden()) {
+            for (auto *parent = (*items)->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
+        }
+        ++items;
+    }
 }

@@ -36,10 +36,8 @@ private:
     QString m_origin;
     Target m_preview;
     bool m_updatingGeometries = false;
-    void saveDirectoryStates();
     void updateBoxSelection();
-    QSet<QString> m_collapsed, m_autoExpanded, m_boxInitial;
-    QString m_settingsKey;
+    QSet<QString> m_expanded, m_autoExpanded, m_boxInitial;
     bool m_restoring = false, m_dragEligible = false, m_boxSelecting = false;
     QPoint m_boxOrigin, m_boxPosition;
     QRubberBand *m_rubberBand;

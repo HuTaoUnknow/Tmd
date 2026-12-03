@@ -221,6 +221,7 @@ private slots:
     void sidebarContextTargetsAndEmptyDirectories();
     void sidebarScrollBlankCreatesAtRoot();
     void sidebarRemembersExpansionAndDragRestores();
+    void outlineStartsCollapsedAndRemembersInMemory();
     void sidebarBoxSelectionAndTextDragging();
     void batchMoveDocumentsPreservesImagesAndRollsBack();
     void directoryRenamePreservesContentAndCurrentDocument();
@@ -337,7 +338,9 @@ void TreeMdTests::sidebarContextTargetsAndEmptyDirectories() {
     auto find = [&](int role, const QString &path) -> QTreeWidgetItem * {
         QTreeWidgetItemIterator it(tree); while (*it) { if ((*it)->data(0, role).toString() == path) return *it; ++it; } return nullptr;
     };
-    auto *empty = find(Qt::UserRole + 2, "empty"); auto *other = find(Qt::UserRole, "folder/B.md"); QVERIFY(empty); QVERIFY(other); QVERIFY(!empty->isHidden());
+    auto *empty = find(Qt::UserRole + 2, "empty"); auto *folder = find(Qt::UserRole + 2, "folder"); auto *other = find(Qt::UserRole, "folder/B.md");
+    QVERIFY(empty); QVERIFY(folder); QVERIFY(other); QVERIFY(!empty->isHidden()); QVERIFY(!folder->isExpanded());
+    folder->setExpanded(true);
     sidebar.selectPath("A.md"); QSignalSpy activated(&sidebar, &DocumentSidebar::documentActivated);
     QTest::mouseClick(tree->viewport(), Qt::RightButton, Qt::NoModifier, tree->visualItemRect(other).center()); QCOMPARE(activated.size(), 0);
     QSignalSpy renamed(&sidebar, &DocumentSidebar::renameDocumentRequested);
@@ -3288,6 +3291,7 @@ void TreeMdTests::sidebarColorsDragAndExplorerTargets() {
     };
     auto *file = find(Qt::UserRole, "A.md"), *folder = find(Qt::UserRole + 2, "folder"), *child = find(Qt::UserRole + 2, "folder/child");
     QVERIFY(file); QVERIFY(folder); QVERIFY(child); QVERIFY(file->foreground(0).color() != folder->foreground(0).color());
+    QVERIFY(!folder->isExpanded()); folder->setExpanded(true);
     QVERIFY(folder->flags().testFlag(Qt::ItemIsDragEnabled)); QSignalSpy moved(&sidebar, &DocumentSidebar::movePathRequested);
     auto drop = [&](QTreeWidgetItem *source, QTreeWidgetItem *destination) {
         std::unique_ptr<QMimeData> mime(tree->mimeData({source}));
@@ -3341,7 +3345,7 @@ void TreeMdTests::sidebarRemembersExpansionAndDragRestores() {
     const auto find = [&](const QString &path) -> QTreeWidgetItem * {
         QTreeWidgetItemIterator it(tree); while (*it) { if ((*it)->data(0, Qt::UserRole + 2).toString() == path) return *it; ++it; } return nullptr;
     };
-    find("target/deep")->setExpanded(false); find("target")->setExpanded(false);
+    QVERIFY(!find("source")->isExpanded()); QVERIFY(!find("target")->isExpanded()); QVERIFY(!find("target/deep")->isExpanded());
     sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(!find("target")->isExpanded());
     sidebar.selectPath("source/A.md"); std::unique_ptr<QMimeData> mime(tree->mimeData({tree->currentItem()}));
     const QPoint point = tree->textRect(find("target")).center();
@@ -3353,13 +3357,30 @@ void TreeMdTests::sidebarRemembersExpansionAndDragRestores() {
     sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(!find("target/deep")->isExpanded());
     sidebar.selectDirectory("target/deep"); QVERIFY(!find("target")->isExpanded());
     sidebar.selectPath("target/deep/B.md"); QVERIFY(!find("target")->isExpanded());
+    find("target")->setExpanded(true); find("target/deep")->setExpanded(true);
+    sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(find("target")->isExpanded()); QVERIFY(find("target/deep")->isExpanded());
+    for (const auto &key : QSettings().allKeys()) QVERIFY2(!key.contains("documentTree/"), qPrintable(key));
     DocumentSidebar reopened; reopened.setLibraryRoot(dir.path()); reopened.setDocuments(manager.allNodes(), manager.directories());
     auto *other = reopened.findChild<DocumentFileTree *>("documentTree"); QVERIFY(other);
-    QTreeWidgetItemIterator it(other); while (*it) { if ((*it)->data(0, Qt::UserRole + 2).toString() == "target") QVERIFY(!(*it)->isExpanded()); ++it; }
+    QTreeWidgetItemIterator it(other); while (*it) { if (!(*it)->data(0, Qt::UserRole + 2).toString().isEmpty()) QVERIFY(!(*it)->isExpanded()); ++it; }
     sidebar.remapDirectoryState("target", "renamed"); QVERIFY(manager.renameDirectory("target", "renamed"));
-    sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(!find("renamed")->isExpanded()); QVERIFY(!find("renamed/deep")->isExpanded());
-    find("renamed")->setExpanded(true); sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(find("renamed")->isExpanded());
+    sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(find("renamed")->isExpanded()); QVERIFY(find("renamed/deep")->isExpanded());
+    find("renamed")->setExpanded(false); sidebar.setDocuments(manager.allNodes(), manager.directories()); QVERIFY(!find("renamed")->isExpanded()); QVERIFY(find("renamed/deep")->isExpanded());
 }
+void TreeMdTests::outlineStartsCollapsedAndRemembersInMemory() {
+    const MarkdownOutline headings{{1, 0, 0, "Start"}, {2, 2, 10, "Section"}, {3, 4, 20, "Detail"}};
+    OutlineSidebar outline; outline.setOutline(headings, "a.md");
+    QCOMPARE(outline.topLevelItemCount(), 1);
+    auto *start = outline.topLevelItem(0); auto *section = start->child(0);
+    QVERIFY(section); QVERIFY(section->child(0)); QVERIFY(!start->isExpanded()); QVERIFY(!section->isExpanded());
+    start->setExpanded(true); outline.setOutline(headings, "a.md");
+    QVERIFY(outline.topLevelItem(0)->isExpanded()); QVERIFY(!outline.topLevelItem(0)->child(0)->isExpanded());
+    outline.setOutline(headings, "b.md"); QVERIFY(!outline.topLevelItem(0)->isExpanded());
+    outline.setOutline(headings, "a.md"); QVERIFY(outline.topLevelItem(0)->isExpanded());
+    OutlineSidebar reopened; reopened.setOutline(headings, "a.md");
+    QVERIFY(!reopened.topLevelItem(0)->isExpanded());
+}
+
 void TreeMdTests::sidebarBoxSelectionAndTextDragging() {
     class ProbeTree : public DocumentFileTree {
     public:

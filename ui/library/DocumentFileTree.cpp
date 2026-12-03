@@ -12,8 +12,6 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QMouseEvent>
-#include <QSettings>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
@@ -88,38 +86,27 @@ DocumentFileTree::DocumentFileTree(QWidget *parent) : QTreeWidget(parent), m_ori
         if (m_restoring) return;
         const QString path = item->data(0, Qt::UserRole + 2).toString();
         if (path.isEmpty()) return;
-        if (expanded) m_collapsed.remove(path); else m_collapsed.insert(path);
-        saveDirectoryStates();
+        if (expanded) m_expanded.insert(path); else m_expanded.remove(path);
     };
     connect(this, &QTreeWidget::itemExpanded, this, [remember](QTreeWidgetItem *item) { remember(item, true); });
     connect(this, &QTreeWidget::itemCollapsed, this, [remember](QTreeWidgetItem *item) { remember(item, false); });
 }
-void DocumentFileTree::setLibraryRoot(const QString &root) {
-    QString canonical = QDir::cleanPath(QFileInfo(root).absoluteFilePath());
-#ifdef Q_OS_WIN
-    canonical = canonical.toCaseFolded();
-#endif
-    m_settingsKey = "documentTree/" + QString::fromLatin1(QCryptographicHash::hash(canonical.toUtf8(), QCryptographicHash::Sha256).toHex()) + "/collapsed";
-    const auto paths = QSettings().value(m_settingsKey).toStringList();
-    m_collapsed = QSet<QString>(paths.begin(), paths.end()); restoreDirectoryStates();
-}
-void DocumentFileTree::saveDirectoryStates() {
-    if (!m_settingsKey.isEmpty()) QSettings().setValue(m_settingsKey, QStringList(m_collapsed.begin(), m_collapsed.end()));
+void DocumentFileTree::setLibraryRoot(const QString &) {
 }
 void DocumentFileTree::restoreDirectoryStates() {
     m_restoring = true;
     QTreeWidgetItemIterator items(this);
     while (*items) {
         const QString path = (*items)->data(0, Qt::UserRole + 2).toString();
-        if (!path.isEmpty()) (*items)->setExpanded(!m_collapsed.contains(path));
+        if (!path.isEmpty()) (*items)->setExpanded(m_expanded.contains(path));
         ++items;
     }
     m_restoring = false;
 }
 void DocumentFileTree::remapDirectoryState(const QString &from, const QString &to) {
     QSet<QString> remapped;
-    for (const QString &path : m_collapsed) remapped.insert(path == from || path.startsWith(from + '/') ? to + path.mid(from.size()) : path);
-    m_collapsed = remapped; saveDirectoryStates();
+    for (const QString &path : m_expanded) remapped.insert(path == from || path.startsWith(from + '/') ? to + path.mid(from.size()) : path);
+    m_expanded = remapped;
 }
 void DocumentFileTree::finishTransientExpansion() {
     const QSignalBlocker blocker(this);

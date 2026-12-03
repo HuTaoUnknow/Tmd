@@ -155,6 +155,7 @@ set(tmd_workspace_checks
     sidebarContextTargetsAndEmptyDirectories
     sidebarScrollBlankCreatesAtRoot
     sidebarRemembersExpansionAndDragRestores
+    outlineStartsCollapsedAndRemembersInMemory
     sidebarBoxSelectionAndTextDragging
     batchMoveDocumentsPreservesImagesAndRollsBack
     directoryRenamePreservesContentAndCurrentDocument

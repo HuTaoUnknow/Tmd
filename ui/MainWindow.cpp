@@ -667,7 +667,7 @@ void MainWindow::showDuplicateDocuments() {
 }
 void MainWindow::refreshOutline() {
     const auto *node = m_manager->loadNode(m_current);
-    const auto headings = node ? node->outline() : MarkdownParser::outline(m_editor->source()); m_outline->setOutline(headings);
+    const auto headings = node ? node->outline() : MarkdownParser::outline(m_editor->source()); m_outline->setOutline(headings, m_current);
     if (m_manager->loadNode(m_current)) m_title->setText(headings.isEmpty() ? QFileInfo(m_current).completeBaseName() : headings.front().text);
 }
 void MainWindow::refreshGraph() {
